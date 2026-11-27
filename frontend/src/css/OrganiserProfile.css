@@ -1,4 +1,3 @@
-```css
 /* ==========================================
    ORGANISER PROFILE - STALLORA
 ========================================== */
@@ -791,4 +790,5 @@
 
 .op-edit-avatar button {
      display: flex;
-     align-items
+     align-items: center;
+}

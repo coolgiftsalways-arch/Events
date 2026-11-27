@@ -5,6 +5,8 @@ if (process.env.FORCE_PUBLIC_DNS === "true") {
   require("dns").setServers(["8.8.8.8", "1.1.1.1"]);
 }
 
+const path = require("path");
+const fs = require("fs");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -23,6 +25,24 @@ app.use("/api/events", require("./routes/events"));
 app.use("/api/bookings", require("./routes/bookings"));
 app.use("/api/posts", require("./routes/posts"));
 
+// Unknown /api routes -> JSON 404 (never fall through to the React app)
+app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
+
+// Serve the built React app (frontend/dist) from the same domain
+const clientDist = path.join(__dirname, "..", "frontend", "dist");
+if (fs.existsSync(path.join(clientDist, "index.html"))) {
+  // Hashed Vite bundles can be cached forever; other files (favicon etc.) use default caching
+  app.use("/assets", express.static(path.join(clientDist, "assets"), { maxAge: "1y", immutable: true }));
+  app.use(express.static(clientDist, { index: false }));
+  // Any other GET -> index.html so React Router handles the URL (/admin, /vendor/bookings, ...)
+  app.get(/^\/(?!api(\/|$)).*/, (req, res) => {
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(clientDist, "index.html"));
+  });
+} else {
+  console.warn("frontend/dist not found - run `npm run build` in the project root to serve the React app.");
+}
+
 // Any error inside a route -> clean JSON message instead of a crash page
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
@@ -39,7 +59,7 @@ async function start() {
   await mongoose.connect(process.env.MONGO_URI);
   console.log(`MongoDB connected: ${mongoose.connection.host}`);
   const port = process.env.PORT || 5000;
-  app.listen(port, () => console.log(`API running on http://localhost:${port}`));
+  app.listen(port, () => console.log(`Server (React + API) running on http://localhost:${port}`));
 }
 
 start().catch((e) => {
